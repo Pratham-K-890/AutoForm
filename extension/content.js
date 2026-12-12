@@ -23,7 +23,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
   if (request.action === 'fillAnswers') {
     fillAnswers(request.answers, request.answerIndices || {})
-      .then(() => sendResponse({ success: true }))
+      .then(failed => sendResponse({ success: true, failed }))
       .catch(e => sendResponse({ success: false, error: e.message }));
     return true;
   }
@@ -65,8 +65,17 @@ function getQuestionText(block) {
 }
 
 function detectType(block) {
-  if (block.querySelector('[role="radiogroup"]')) return 'mcq';
-  if (block.querySelector('[role="group"] [role="checkbox"]')) return 'checkbox';
+  const radiogroup = block.querySelector('[role="radiogroup"]');
+  if (radiogroup) {
+    // Linear scale = radio group whose options are consecutive whole numbers (1-5, 0-10)
+    const labels = Array.from(radiogroup.querySelectorAll('[role="radio"]')).map(getOptionText);
+    if (labels.length >= 3 && labels.every(t => /^\d+$/.test(t))) {
+      const nums = labels.map(Number).sort((a, b) => a - b);
+      if (nums.every((n, i) => i === 0 || n - nums[i - 1] === 1)) return 'linear_scale';
+    }
+    return 'mcq';
+  }
+  if (block.querySelector('[role="checkbox"]')) return 'checkbox';
   if (block.querySelector('[role="listbox"]') || block.querySelector('.quantumWizMenuPaperselectContent')) return 'dropdown';
   if (block.querySelector('textarea')) return 'paragraph';
   if (block.querySelector('input[type="date"]')) return 'date';
@@ -110,7 +119,7 @@ function getOptionText(el) {
 }
 
 function getOptions(block, type) {
-  if (type === 'mcq') {
+  if (type === 'mcq' || type === 'linear_scale') {
     return Array.from(block.querySelectorAll('[role="radio"]'))
       .map(getOptionText)
       .filter(Boolean);
@@ -222,28 +231,139 @@ function setNativeValue(element, value) {
   element.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function fillBlock(block, answer, type, idx) {
+const CONTENT_VERSION = 'fill-v2';  // shown in Debug: proves the tab runs the new code
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Poll until cond() is truthy or the timeout passes. Returns the final result.
+async function waitFor(cond, timeout = 600, step = 50) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (cond()) return true;
+    await sleep(step);
+  }
+  return !!cond();
+}
+
+// Click an option and confirm it took effect via aria-checked / aria-selected.
+// React updates that attribute a moment AFTER the click, so we wait before
+// deciding the click failed. Clicking again too early would UN-check a checkbox.
+async function clickAndConfirm(el, attr) {
+  const isOn = () => el.getAttribute(attr) === 'true';
+  if (isOn()) return true;
+  el.scrollIntoView({ block: 'center' });
+  simulateClick(el);
+  if (await waitFor(isOn, 500)) return true;
+  const inner = el.querySelector('.nWQGrd, .vd3tt, span[dir="auto"]');
+  if (inner) {
+    simulateClick(inner);
+    if (await waitFor(isOn, 500)) return true;
+  }
+  return false;
+}
+
+// Mouse events with real coordinates, like a human click. Google's dropdown
+// ignores the bare synthetic clicks that work for radio buttons.
+function realisticClick(el) {
+  const r = el.getBoundingClientRect();
+  const base = {
+    bubbles: true, cancelable: true, composed: true, view: window, button: 0,
+    clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+  };
+  const Ptr = window.PointerEvent || window.MouseEvent;
+  [
+    ['pointerover', Ptr, 0], ['mouseover', MouseEvent, 0],
+    ['pointerdown', Ptr, 1], ['mousedown', MouseEvent, 1],
+    ['pointerup',   Ptr, 0], ['mouseup',   MouseEvent, 0],
+    ['click',       MouseEvent, 0],
+  ].forEach(([type, Ctor, buttons]) => el.dispatchEvent(new Ctor(type, { ...base, buttons })));
+}
+
+async function fillDropdown(block, answer) {
+  const a = norm(String(answer));
+  const listbox = block.querySelector('[role="listbox"]');
+  if (!listbox) return false;
+
+  const labelOf = o => norm(o.getAttribute('data-value') || o.textContent);
+  // Google rebuilds these elements every time the list opens or closes, so they are
+  // looked up again at every step. A reference kept from before opening goes stale.
+  const popupOption = () =>
+    Array.from(block.querySelectorAll('.OA0qNb [role="option"]')).find(o => labelOf(o) === a);
+  const anyOption = () =>
+    Array.from(block.querySelectorAll('[role="option"]')).find(o => labelOf(o) === a);
+  const currentOption = () => popupOption() || anyOption();
+  const isOpen = () => listbox.getAttribute('aria-expanded') === 'true';
+  const isShown = el => !!el && el.getClientRects().length > 0;
+  // The chosen item is marked aria-selected="true"
+  const isSelected = () => Array.from(block.querySelectorAll('[data-value][aria-selected="true"]'))
+    .some(el => norm(el.getAttribute('data-value')) === a);
+
+  if (isSelected()) return true;
+  if (!anyOption()) return false;  // answer is not one of this dropdown's options
+
+  listbox.scrollIntoView({ block: 'center' });
+
+  // 1) Open the list. Never click again once it is open: that would close it.
+  const openers = [
+    () => realisticClick(listbox),
+    () => realisticClick(listbox.querySelector('.MocG8c') || listbox),
+    () => listbox.click(),
+  ];
+  for (const open of openers) {
+    if (isOpen()) break;
+    open();
+    if (await waitFor(() => isOpen() && isShown(popupOption() || anyOption()), 900)) break;
+  }
+
+  // 2) Click the option from the OPEN list (found fresh each time).
+  for (const click of [realisticClick, el => el.click()]) {
+    const opt = currentOption();
+    if (!opt) break;
+    click(opt);
+    if (await waitFor(isSelected, 700)) return true;
+  }
+
+  // 3) Keyboard fallback
+  const opts = Array.from(block.querySelectorAll('[role="option"]'));
+  const index = opts.indexOf(currentOption());
+  if (index >= 0) {
+    listbox.focus();
+    const key = k => listbox.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    for (let i = 0; i < index; i++) key('ArrowDown');
+    key('Enter');
+    if (await waitFor(isSelected, 700)) return true;
+  }
+
+  // Failed: don't leave the list open over the form.
+  if (isOpen()) listbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  return false;
+}
+
+async function fillBlock(block, answer, type, idx) {
   if (type === 'short_text') {
     const input = block.querySelector('input.whsOnd, input[type="text"]');
-    if (input) setNativeValue(input, String(answer));
-    return;
+    if (!input) return false;
+    setNativeValue(input, String(answer));
+    return true;
   }
   if (type === 'paragraph') {
     const ta = block.querySelector('textarea');
-    if (ta) setNativeValue(ta, String(answer));
-    return;
+    if (!ta) return false;
+    setNativeValue(ta, String(answer));
+    return true;
   }
   if (type === 'date') {
     const input = block.querySelector('input[type="date"]');
-    if (input) setNativeValue(input, String(answer));
-    return;
+    if (!input) return false;
+    setNativeValue(input, String(answer));
+    return true;
   }
   if (type === 'time') {
     const input = block.querySelector('input[type="time"]');
-    if (input) setNativeValue(input, String(answer));
-    return;
+    if (!input) return false;
+    setNativeValue(input, String(answer));
+    return true;
   }
-  if (type === 'mcq') {
+  if (type === 'mcq' || type === 'linear_scale') {
     const radios = Array.from(block.querySelectorAll('[role="radio"]'));
     const target = (idx !== undefined && radios[idx]) ? radios[idx] : (() => {
       const a = norm(String(answer));
@@ -251,66 +371,52 @@ function fillBlock(block, answer, type, idx) {
              radios.find(r => norm(getOptionText(r)).includes(a)) ||
              radios.find(r => a.includes(norm(getOptionText(r))));
     })();
-    if (target) {
-      target.scrollIntoView({ block: 'center' });
-      simulateClick(target);
-      if (target.getAttribute('aria-checked') !== 'true') {
-        const inner = target.querySelector('.nWQGrd, .vd3tt, span[dir="auto"]');
-        if (inner) simulateClick(inner);
-      }
-    }
-    return;
+    if (!target) return false;
+    return clickAndConfirm(target, 'aria-checked');
   }
   if (type === 'checkbox') {
     const cbs = Array.from(block.querySelectorAll('[role="checkbox"]'));
-    const indices = Array.isArray(idx) ? idx : null;
-    cbs.forEach((cb, i) => {
+    const indices = Array.isArray(idx) && idx.length ? idx : null;
+    const wanted = (Array.isArray(answer) ? answer : [String(answer)]).map(norm);
+    let attempted = 0;
+    let allOk = true;
+    for (let i = 0; i < cbs.length; i++) {
+      const o = norm(getOptionText(cbs[i]));
       const shouldCheck = indices
         ? indices.includes(i)
-        : (() => {
-            const answers_arr = (Array.isArray(answer) ? answer : [String(answer)]).map(norm);
-            const o = norm(getOptionText(cb));
-            return answers_arr.some(a => a === o || o.includes(a) || a.includes(o));
-          })();
-      if (shouldCheck && cb.getAttribute('aria-checked') !== 'true') {
-        cb.scrollIntoView({ block: 'center' });
-        simulateClick(cb);
-        if (cb.getAttribute('aria-checked') !== 'true') {
-          const inner = cb.querySelector('.nWQGrd, .vd3tt, span[dir="auto"]');
-          if (inner) simulateClick(inner);
-        }
-      }
-    });
-    return;
+        : (o !== '' && wanted.some(a => a === o || o.includes(a) || a.includes(o)));
+      if (!shouldCheck) continue;
+      attempted++;
+      allOk = (await clickAndConfirm(cbs[i], 'aria-checked')) && allOk;
+    }
+    return attempted > 0 && allOk;
   }
   if (type === 'dropdown') {
-    const trigger = block.querySelector('.quantumWizMenuPaperselectContent, [role="combobox"]');
-    if (trigger) {
-      trigger.click();
-      setTimeout(() => {
-        document.querySelectorAll('[role="option"]').forEach(opt => {
-          if (opt.textContent.trim().toLowerCase() === String(answer).toLowerCase()) {
-            opt.click();
-          }
-        });
-      }, 300);
-    }
+    return fillDropdown(block, answer);
   }
+  return false;
 }
 
+// Returns the list of questions that could NOT be filled, so the popup can say so.
 async function fillAnswers(answers, answerIndices) {
   const blocks = getQuestionBlocks();
+  const failed = [];
   for (let i = 0; i < blocks.length; i++) {
     const qId = `q_${i}`;
     const answer = answers[qId];
     if (answer === undefined || answer === null || answer === '') continue;
     const type = detectType(blocks[i]);
     const idx = answerIndices?.[qId];  // option index from popup, undefined for text questions
-    fillBlock(blocks[i], answer, type, idx);
-    if (type === 'mcq' || type === 'checkbox' || type === 'dropdown') {
-      await new Promise(r => setTimeout(r, 120));
+    let ok = false;
+    try {
+      ok = await fillBlock(blocks[i], answer, type, idx);
+    } catch (e) {
+      console.warn('AutoForm: fill failed for', qId, e);
     }
+    if (!ok) failed.push(`"${getQuestionText(blocks[i]).slice(0, 40)}"`);
+    if (['mcq', 'linear_scale', 'checkbox', 'dropdown'].includes(type)) await sleep(120);
   }
+  return failed;
 }
 
 // ── Diagnostics ────────────────────────────────────────────────────────────────
@@ -363,7 +469,7 @@ function runDiagnostics() {
     : [];
 
   // Sample first 5 questions
-  const sample = blocks.slice(0, 5).map((block, i) => {
+  const sample = blocks.slice(0, 25).map((block, i) => {
     const text = getQuestionText(block);
     const type = detectType(block);
     const options = getOptions(block, type);
@@ -379,7 +485,23 @@ function runDiagnostics() {
     };
   });
 
+  // Raw HTML of the first dropdown and first checkbox question (shortened),
+  // so a failing fill can be diagnosed from the real page structure.
+  const shorten = el => el
+    ? el.outerHTML
+        .replace(/<svg[\s\S]*?<\/svg>/g, '<svg/>')
+        .replace(/\s(style|jsaction|jscontroller|jsmodel|jsname|data-params)="[^"]*"/g, '')
+        .replace(/\s+/g, ' ')
+        .slice(0, 2500)
+    : null;
+  const blockOfType = t => blocks.find(b => detectType(b) === t);
+
   return {
+    content_version: CONTENT_VERSION,
+    fill_debug: {
+      dropdown_html: shorten(blockOfType('dropdown')),
+      checkbox_html: shorten(blockOfType('checkbox')),
+    },
     url: location.href,
     form_title: document.querySelector('div.freebirdFormviewerViewHeaderTitle')?.textContent?.trim() || document.title,
     container_selectors: containerResults,

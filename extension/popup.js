@@ -228,6 +228,20 @@ document.getElementById('btn-analyze').addEventListener('click', async () => {
 
 // ── Render results ─────────────────────────────────────────────────────────────
 
+// Input control for a question the user answers themselves: a date picker for
+// dates, a dropdown for scales / choices, plain text otherwise.
+function personalInputHtml(q) {
+  const id = `pi_${q.id}`;
+  const esc = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  if (q.type === 'date') return `<input type="date" id="${id}" />`;
+  if (q.type === 'time') return `<input type="time" id="${id}" />`;
+  if (q.options?.length && q.personal_category === 'your choice') {
+    const opts = q.options.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+    return `<select id="${id}"><option value="">Choose…</option>${opts}</select>`;
+  }
+  return `<input type="text" id="${id}" placeholder="Your answer…" />`;
+}
+
 function renderResults(scraped, result) {
   const { personal_questions = [], ai_answers = {} } = result;
 
@@ -245,7 +259,7 @@ function renderResults(scraped, result) {
           ${q.text}
           <span class="field-badge">${q.personal_category || 'personal'}</span>
         </label>
-        <input type="text" id="pi_${q.id}" placeholder="Your answer…" />
+        ${personalInputHtml(q)}
       `;
       $personalFields.appendChild(div);
     });
@@ -295,7 +309,7 @@ document.getElementById('btn-fill').addEventListener('click', async () => {
   const answerIndices = {};
   (scrapedData.questions || []).forEach(q => {
     if (!q.options?.length) return;
-    if (!['mcq', 'dropdown', 'checkbox'].includes(q.type)) return;
+    if (!['mcq', 'linear_scale', 'dropdown', 'checkbox'].includes(q.type)) return;
     const answer = answers[q.id];
     if (answer === undefined) return;
 
@@ -315,7 +329,11 @@ document.getElementById('btn-fill').addEventListener('click', async () => {
   try {
     const resp = await sendToContent(tab.id, { action: 'fillAnswers', answers, answerIndices });
     if (!resp.success) throw new Error(resp.error || 'Fill failed');
-    show('done');
+    if (resp.failed?.length) {
+      $fillError.textContent = `Could not fill: ${resp.failed.join(', ')}. Please fill these by hand.`;
+    } else {
+      show('done');
+    }
   } catch (e) {
     $fillError.textContent = e.message;
   }
@@ -333,6 +351,10 @@ document.getElementById('btn-debug').addEventListener('click', async () => {
     const resp = await sendToContent(tab.id, { action: 'debug' });
     if (!resp.success) throw new Error(resp.error || 'Failed');
     $out.innerHTML = renderDebugReport(resp.report);
+    document.getElementById('btn-copy-debug')?.addEventListener('click', async (ev) => {
+      await navigator.clipboard.writeText(JSON.stringify(resp.report, null, 2));
+      ev.target.textContent = 'Copied ✓';
+    });
   } catch (e) {
     $out.innerHTML = `<div class="debug-error">Error: ${e.message}</div>`;
   }
@@ -346,6 +368,8 @@ function renderDebugReport(r) {
   const dim = v => `<span class="dbg-dim">${v}</span>`;
 
   let html = '';
+
+  html += `<div class="dbg-row"><b>Content script</b> ${r.content_version ? ok(r.content_version) : bad('OLD VERSION — refresh the form tab (F5)')}</div>`;
 
   // Form title
   html += `<div class="dbg-row"><b>Form title</b> ${r.form_title || dim('(none)')}</div>`;
@@ -405,6 +429,17 @@ function renderDebugReport(r) {
     }
   }
 
+  // Raw HTML of the first dropdown / checkbox question
+  const esc = t => String(t).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const fd = r.fill_debug || {};
+  [['Dropdown question HTML', fd.dropdown_html], ['Checkbox question HTML', fd.checkbox_html]].forEach(([label, h]) => {
+    html += `<div class="dbg-section">${label}</div>`;
+    html += h
+      ? `<div class="dbg-row" style="word-break:break-all;font-size:10px;color:#94a3b8">${esc(h)}</div>`
+      : `<div class="dbg-row dbg-indent">${bad('none detected on this form')}</div>`;
+  });
+
+  html += '<button id="btn-copy-debug" style="margin-top:10px;padding:6px 10px;cursor:pointer">Copy full report</button>';
   return html;
 }
 
