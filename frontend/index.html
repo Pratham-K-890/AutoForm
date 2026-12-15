@@ -2,363 +2,279 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AutoForm — AI-powered Google Forms filler</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AutoForm — fill Google Forms with AI, then check every answer</title>
+  <meta name="description" content="Paste a Google Form link. A council of AI models suggests answers, flags the ones it is unsure about, and gives you a pre-filled link. You review and submit. No account needed.">
+  <script>
+    // Set the theme before the page paints, so it never flashes the wrong colours
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('af_theme'); } catch (e) {}
+      if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/site.css">
 </head>
-<body class="landing">
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1 1"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1-1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+</svg>
 
-<!-- ── Nav ──────────────────────────────────────────────────────────────── -->
-<nav class="lnav">
-  <div class="lnav-inner">
-    <div class="lnav-logo">Auto<span>Form</span></div>
-    <div class="lnav-links">
-      <a href="#how-it-works" class="lnav-link">How it works</a>
-      <a href="#features"     class="lnav-link">Features</a>
-      <button class="lnav-link" id="navSignInBtn">Sign in</button>
-      <button class="lnav-cta" id="navGetStartedBtn">Get started free</button>
+<header class="nav">
+  <div class="container nav-in">
+    <a class="logo" href="#top" aria-label="AutoForm home">
+      <span class="logo-mark"><svg class="ic"><use href="#i-spark"/></svg></span>
+      <span>Auto<span class="b">Form</span></span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="/details">My details</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn btn-ghost btn-sm nav-gh" href="https://github.com/Pratham-K-890/AutoForm" rel="noopener">GitHub</a>
+      <button class="icon-btn" id="themeToggle" aria-label="Switch between light and dark mode" title="Switch theme"><svg class="ic"><use href="#i-moon"/></svg></button>
     </div>
   </div>
-</nav>
+</header>
 
-<!-- ── Hero ─────────────────────────────────────────────────────────────── -->
-<section class="hero">
-  <div class="hero-left">
-    <div class="hero-eyebrow">
-      <span class="hero-eyebrow-dot"></span>
-      Free · Open source · No data stored
-    </div>
-    <h1>Fill any Google Form<br>with <span>AI</span> in seconds</h1>
-    <p class="hero-sub">
-      AutoForm's Chrome extension reads your form, sends questions to a
-      council of 3 AI models, and fills every answer automatically.
-      You review — it submits.
-    </p>
-    <div class="hero-actions">
-      <a href="/extension.zip" class="btn-hero-dl" download>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-        </svg>
-        Download Extension
-      </a>
-      <button class="btn-hero-ghost" id="heroSignInBtn">
-        Sign in to dashboard →
-      </button>
-    </div>
-    <div class="hero-stats">
-      <div>
-        <div class="hero-stat-num">3</div>
-        <div class="hero-stat-lbl">AI models voting</div>
-      </div>
-      <div>
-        <div class="hero-stat-num">&lt;5s</div>
-        <div class="hero-stat-lbl">Average fill time</div>
-      </div>
-      <div>
-        <div class="hero-stat-num">100%</div>
-        <div class="hero-stat-lbl">Browser-based</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Animated extension popup demo -->
-  <div class="demo-wrap">
-    <div class="demo-glow"></div>
-    <div class="ext-popup">
-      <div class="ext-header">
-        <div class="ext-icon">A</div>
-        <div>
-          <div class="ext-title">AutoForm AI</div>
-          <div class="ext-sub">Chrome Extension</div>
-        </div>
-      </div>
-      <div class="ext-body">
-
-        <!-- Screen 1: Form detected -->
-        <div class="demo-screen" id="ds1">
-          <div class="ds-badge">
-            <span class="ds-pulse"></span> Google Form detected
-          </div>
-          <div class="ds-form-name">CS 101 – End of Term Survey</div>
-          <div class="ds-form-url">docs.google.com/forms/d/1FAIp…</div>
-          <div style="font-size:12px;color:#8e8e93;margin-bottom:16px">8 questions found on this page</div>
-          <button class="ds-btn">Analyze with AI →</button>
-        </div>
-
-        <!-- Screen 2: Analyzing -->
-        <div class="demo-screen hidden" id="ds2">
-          <div class="ds-analyzing">
-            <div class="ds-spinner-ring"></div>
-            <div class="ds-analyzing-txt">AI council voting…</div>
-            <div class="ds-analyzing-sub">3 models reviewing 8 questions</div>
-            <div class="ds-models">
-              <span class="ds-model-chip">LLaMA</span>
-              <span class="ds-model-chip">Mixtral</span>
-              <span class="ds-model-chip">Gemini</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Screen 3: Results -->
-        <div class="demo-screen hidden" id="ds3">
-          <div class="ds-results-lbl">AI answers ready</div>
-          <div class="ds-answer-item">
-            <div class="ds-answer-q">How would you rate the course?</div>
-            <div class="ds-answer-a">Excellent</div>
-            <div class="ds-answer-votes">
-              <span class="ds-vote"></span><span class="ds-vote"></span><span class="ds-vote"></span>
-            </div>
-          </div>
-          <div class="ds-answer-item">
-            <div class="ds-answer-q">Would you recommend this course?</div>
-            <div class="ds-answer-a">Yes, definitely</div>
-            <div class="ds-answer-votes">
-              <span class="ds-vote"></span><span class="ds-vote"></span><span class="ds-vote miss"></span>
-            </div>
-          </div>
-          <button class="ds-fill-btn">Fill form now ✓</button>
-        </div>
-
-        <!-- Screen 4: Done -->
-        <div class="demo-screen hidden" id="ds4">
-          <div class="ds-done">
-            <div class="ds-check">✓</div>
-            <div class="ds-done-txt">Form filled!</div>
-            <div class="ds-done-sub">8 answers injected into the form.<br>Review and hit submit.</div>
-          </div>
-        </div>
-
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── How it works ──────────────────────────────────────────────────────── -->
-<div id="how-it-works" style="background: #0d0d10; border-top: 1px solid #27272a; border-bottom: 1px solid #27272a;">
-  <div class="section" style="padding-bottom: 72px;">
-    <div class="section-eyebrow">How it works</div>
-    <div class="section-title">Three steps to a filled form</div>
-    <div class="section-sub">No config, no API keys on your end. Install the extension and go.</div>
-    <div class="steps-grid">
-      <div class="step-card-l" data-step="1">
-        <div class="step-icon-wrap">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-        </div>
-        <h3>Open a Google Form</h3>
-        <p>Navigate to any Google Form in Chrome. The extension automatically detects it and shows a ready indicator in your toolbar.</p>
-      </div>
-      <div class="step-card-l" data-step="2">
-        <div class="step-icon-wrap">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-          </svg>
-        </div>
-        <h3>Click Analyze</h3>
-        <p>The extension reads every question from the page DOM and sends them to a council of three AI models — LLaMA, Mixtral, and Gemini — which vote on each answer.</p>
-      </div>
-      <div class="step-card-l" data-step="3">
-        <div class="step-icon-wrap">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="20 6 9 17 4 12"/>
-          </svg>
-        </div>
-        <h3>Review &amp; Fill</h3>
-        <p>See every AI answer with confidence scores. Add your personal info for sensitive fields, then click Fill — answers are injected directly into the form.</p>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ── Features ──────────────────────────────────────────────────────────── -->
-<div id="features" class="features-bg">
-  <div class="section" style="padding-bottom: 0;">
-    <div class="section-eyebrow">Features</div>
-    <div class="section-title">Everything you need</div>
-  </div>
-  <div style="max-width:1100px; margin: 0 auto; padding: 0 32px 80px;">
-    <div class="features-grid">
-      <div class="feature-cell">
-        <div class="feature-icon">🗳️</div>
-        <h4>3-Model Voting Council</h4>
-        <p>LLaMA 3.3 70B, Mixtral 8×7B, and Gemini 2.0 Flash each answer independently. Majority vote wins — tiebreak goes to LLaMA.</p>
-      </div>
-      <div class="feature-cell">
-        <div class="feature-icon">🔒</div>
-        <h4>Personal Info Protection</h4>
-        <p>Name, email, phone, and address questions are flagged automatically. The AI never guesses — you fill those in yourself.</p>
-      </div>
-      <div class="feature-cell">
-        <div class="feature-icon">⚡</div>
-        <h4>Works in Your Browser</h4>
-        <p>The extension fills the form using the real DOM — no screenshot tricks, no Playwright, no external browser launched.</p>
-      </div>
-      <div class="feature-cell">
-        <div class="feature-icon">📋</div>
-        <h4>All Question Types</h4>
-        <p>Short text, paragraph, multiple choice, checkboxes, dropdowns, date, and time — every native Google Forms type is supported.</p>
-      </div>
-      <div class="feature-cell">
-        <div class="feature-icon">🎯</div>
-        <h4>Confidence Scores</h4>
-        <p>Each answer shows how many models agreed. Full agreement is shown in green; split votes are flagged so you can review.</p>
-      </div>
-      <div class="feature-cell">
-        <div class="feature-icon">🌐</div>
-        <h4>Deployed &amp; Open Source</h4>
-        <p>Self-host it or use the live backend at autoform-7lmx.onrender.com. Full source available on GitHub.</p>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ── Auth section ───────────────────────────────────────────────────────── -->
-<div id="auth-anchor"></div>
-<div class="auth-section" id="authSection" style="display:none">
-  <div class="auth-left">
-    <h2>Start filling forms<br>in seconds</h2>
-    <p>Create a free account to use the extension and access the web dashboard. Your data is stored locally and never shared.</p>
-  </div>
-  <div class="auth-card-l">
-    <div style="font-size:22px;font-weight:800;color:#f5f5f7;margin-bottom:4px;letter-spacing:-.02em;">AutoForm</div>
-    <div style="font-size:13px;color:#71717a;margin-bottom:20px;">Sign in to continue</div>
-
-    <div class="auth-tabs-l">
-      <button class="tab-btn-l active" data-tab="login">Login</button>
-      <button class="tab-btn-l" data-tab="signup">Sign up</button>
+<main id="top">
+  <!-- Hero: pitch on the left, the working tool on the right (stacked on phones) -->
+  <section class="container hero">
+    <div class="hero-copy">
+      <span class="pill"><svg class="ic" style="width:16px;height:16px"><use href="#i-shield"/></svg> Educational · Accessibility · Authorized testing</span>
+      <h1>Fill Google Forms in seconds. <span class="grad">Check every answer.</span></h1>
+      <p class="lead">Paste a form link. A council of AI models suggests the answers, flags the ones it is unsure about, and hands you a pre-filled link. You review everything and press Submit yourself.</p>
     </div>
 
-    <div class="auth-error-l" id="authError"></div>
-
-    <form id="loginForm">
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <div>
-          <label class="label-l">Email</label>
-          <input class="input-l" name="email" type="email" placeholder="you@example.com" required autocomplete="email">
-        </div>
-        <div>
-          <label class="label-l">Password</label>
-          <input class="input-l" name="password" type="password" placeholder="••••••••" required autocomplete="current-password">
-        </div>
-        <button type="submit" class="btn-submit-l">Login</button>
+    <div class="hero-side">
+    <div class="card tool" id="webFill" aria-labelledby="toolTitle">
+      <h2 id="toolTitle">Paste a form link</h2>
+      <p class="hint">Works for forms that open without signing in. Takes about 10–30 seconds.</p>
+      <div class="row">
+        <input class="input" id="wfUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="https://docs.google.com/forms/d/e/…/viewform" aria-label="Google Form link">
+        <button id="wfAnalyze" class="btn btn-primary">Analyze</button>
       </div>
-    </form>
+      <div id="wfStatus" class="status" role="status" aria-live="polite" style="display:none"></div>
+      <div id="wfError" class="error" role="alert" style="display:none"></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>3</b><span>AI models in the council</span></div>
+      <div class="stat"><b>0</b><span>accounts needed</span></div>
+      <div class="stat"><b>You</b><span>press Submit</span></div>
+    </div>
+    </div>
+  </section>
 
-    <form id="signupForm" style="display:none">
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <div>
-          <label class="label-l">Email</label>
-          <input class="input-l" name="email" type="email" placeholder="you@example.com" required autocomplete="email">
-        </div>
-        <div>
-          <label class="label-l">Password</label>
-          <input class="input-l" name="password" type="password" placeholder="Choose a strong password" required autocomplete="new-password" minlength="6">
-        </div>
-        <button type="submit" class="btn-submit-l">Create account</button>
-      </div>
-    </form>
-
-    <p style="text-align:center;font-size:12px;color:#52525b;margin-top:20px;">
-      Your data is stored locally and never shared.
+  <div class="container">
+    <p class="use-note" role="note">
+      <svg class="ic"><use href="#i-shield"/></svg>
+      <span><b>Responsible use:</b> AutoForm is built for <b>educational, accessibility, or authorized testing purposes only</b>.
+      Use it only on forms you own or have permission to fill or test. Always review the answers and submit them yourself.
+      Do not use it to give false information, impersonate anyone, or get around a form's rules or limits.</span>
     </p>
   </div>
-</div>
 
-<!-- ── Footer ────────────────────────────────────────────────────────────── -->
-<footer class="footer">
-  <p>
-    AutoForm &nbsp;·&nbsp;
-    <a href="https://github.com/Pratham-K-890/AutoForm" target="_blank">GitHub</a> &nbsp;·&nbsp;
-    <a href="https://autoform-7lmx.onrender.com" target="_blank">Live demo</a>
-  </p>
-  <p style="margin-top:8px;">Built with FastAPI · LLaMA 3.3 · Mixtral · Gemini 2.0 Flash</p>
+  <!-- Results (appear after Analyze) -->
+  <section class="container result" id="wfResult" style="display:none" aria-live="polite">
+    <div class="card">
+      <div class="result-head">
+        <div id="wfTitle" class="form-title"></div>
+        <button type="button" id="wfClose" class="close-btn" aria-label="Close and start over" title="Close and start over"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div id="wfNotes" class="notice" style="display:none"></div>
+
+      <div class="result-grid">
+        <div id="wfPersonalBox">
+          <h2>Your answers</h2>
+          <p class="hint">Only you can answer these. Names, dates and ratings are never sent to the AI.</p>
+          <div id="wfPersonal"></div>
+          <div class="remember">
+            <label class="opt"><input type="checkbox" id="wfRemember" checked> <span>Remember my name, email, USN and similar details on this device</span></label>
+            <button type="button" class="link-btn" id="wfClearSaved">Clear saved details</button>
+          </div>
+          <p class="hint">Saved only in this browser, never on our server. Don't use this on a shared computer. <a href="/details">Edit all my details</a></p>
+        </div>
+
+        <div id="wfAiBox">
+          <h2>AI answers</h2>
+          <p id="wfAiHint" class="hint"></p>
+          <div id="wfAi"></div>
+        </div>
+      </div>
+
+      <div class="actionbar">
+        <button id="wfGenerate" class="btn btn-primary">Generate pre-filled link</button>
+      </div>
+
+      <div id="wfLinkBox" class="linkbox" style="display:none">
+        <div class="row">
+          <a id="wfOpen" class="btn btn-ok" href="#" target="_blank" rel="noopener">Open the pre-filled form</a>
+          <button id="wfCopy" class="btn btn-ghost">Copy link</button>
+          <button id="wfStartOver" class="btn btn-ghost" type="button">Start over</button>
+        </div>
+        <p id="wfSkipped" class="hint" style="margin:10px 0 0;color:var(--warn-tx)"></p>
+        <p class="hint" style="margin:10px 0 0">Check every answer in the form, then press Submit yourself.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="container block" id="how">
+    <p class="eyebrow">How it works</p>
+    <h2 class="title">From link to filled form in three steps</h2>
+    <p class="sub">AutoForm does the tedious part. You stay in control of what gets submitted.</p>
+    <div class="grid steps">
+      <div class="card step"><span class="num">1</span>
+        <div class="tile"><svg class="ic"><use href="#i-link"/></svg></div>
+        <h3>Paste the link</h3><p>AutoForm reads the form's questions straight from Google, including multiple choice, checkboxes, dropdowns and text.</p></div>
+      <div class="card step"><span class="num">2</span>
+        <div class="tile"><svg class="ic"><use href="#i-eye"/></svg></div>
+        <h3>Review the answers</h3><p>Two AI models answer each question, and a third steps in if they disagree. The ones they are unsure about start unticked, with the reason shown.</p></div>
+      <div class="card step"><span class="num">3</span>
+        <div class="tile"><svg class="ic"><use href="#i-open"/></svg></div>
+        <h3>Open and submit</h3><p>You get a pre-filled Google Forms link. Open it, check it once more, and press Submit yourself.</p></div>
+    </div>
+  </section>
+
+  <!-- Animated demo -->
+  <section class="container block">
+    <div class="demo">
+      <div>
+        <p class="eyebrow">See it in action</p>
+        <h2 class="title">Answers appear. Doubts get flagged.</h2>
+        <ul class="ticks">
+          <li><span class="dot">1</span><span><b>Your details</b> are filled from what you saved, and stay editable.</span></li>
+          <li><span class="dot">2</span><span><b>Questions</b> are answered by the AI council and ticked for you.</span></li>
+          <li><span class="dot">3</span><span><b>Unsure answers</b> are flagged so you decide, not the AI.</span></li>
+        </ul>
+      </div>
+      <div class="mock" aria-hidden="true">
+        <div class="mock-bar"><i></i><i></i><i></i><span>docs.google.com/forms/…</span></div>
+        <div class="mock-body">
+          <div class="m-title">Workshop registration</div>
+          <div class="m-q"><label>Full name *</label><div class="m-input"><span class="typing">Pratham K</span></div></div>
+          <div class="m-q"><label>Which of these are programming languages?</label>
+            <div class="m-opt"><i class="box t1"></i> Python</div>
+            <div class="m-opt"><i class="box"></i> HTML</div>
+            <div class="m-opt"><i class="box t2"></i> Java</div></div>
+          <div class="m-q"><label>Which planet is the Red Planet?</label>
+            <div class="m-opt"><i class="radio"></i> Venus</div>
+            <div class="m-opt"><i class="radio t3"></i> Mars</div></div>
+          <div class="m-chips"><span class="m-chip c1">✓ The models agree</span><span class="m-chip warn c2">⚠ Review: the models disagreed</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="container block" id="features">
+    <p class="eyebrow">Features</p>
+    <h2 class="title">Built to be fast, and honest about doubt</h2>
+    <p class="sub">The AI helps. It never decides for you.</p>
+    <div class="grid features">
+      <div class="card feat"><div class="tile"><svg class="ic"><use href="#i-users"/></svg></div><h3>AI council</h3><p>Two models answer every question, and a third steps in when they disagree. A wrong answer from one model gets outvoted.</p></div>
+      <div class="card feat"><div class="tile"><svg class="ic"><use href="#i-eye"/></svg></div><h3>Review before filling</h3><p>Unsure answers start unticked and explain why, so you only fill what you trust.</p></div>
+      <div class="card feat"><div class="tile"><svg class="ic"><use href="#i-lock"/></svg></div><h3>Your details stay with you</h3><p>Name, USN, email and other repeated details are saved only in your browser and filled in next time.</p></div>
+      <div class="card feat"><div class="tile"><svg class="ic"><use href="#i-phone"/></svg></div><h3>Any screen</h3><p>The same page works on a phone, a tablet or a computer, in light and dark themes.</p></div>
+      <div class="card feat"><div class="tile"><svg class="ic"><use href="#i-check"/></svg></div><h3>Never submits for you</h3><p>You get a pre-filled link. The last click, on Submit, is always yours.</p></div>
+      <div class="card feat"><div class="tile"><svg class="ic"><use href="#i-download"/></svg></div><h3>Extension for sign-in forms</h3><p>Forms that need a Google login can't be read by the website. The Chrome extension handles them inside your own browser.</p></div>
+    </div>
+  </section>
+
+  <!-- Council explainer -->
+  <section class="container block">
+    <p class="eyebrow">The council</p>
+    <h2 class="title">How the AI models agree, or don't</h2>
+    <p class="sub">Every question goes to two different models first. If they agree, that is the answer. If not, a third model is asked.</p>
+    <div class="card council">
+      <div class="vote-row">
+        <div class="vote-q">Which planet is the Red Planet?</div>
+        <div class="voters"><span class="voter">Model 1<small>Mars</small></span><span class="voter">Model 2<small>Mars</small></span></div>
+        <div class="arrow">→</div>
+        <div class="outcome good">✓ They agree: ticked, ready to fill</div>
+      </div>
+      <div class="vote-row">
+        <div class="vote-q">Which of these is a programming language?</div>
+        <div class="voters"><span class="voter">Model 1<small>Option A</small></span><span class="voter">Model 2<small>Option B</small></span><span class="voter">Model 3<small>Option A</small></span></div>
+        <div class="arrow">→</div>
+        <div class="outcome good">✓ Third model breaks the tie: ticked</div>
+      </div>
+      <div class="vote-row">
+        <div class="vote-q">What is an IP address?</div>
+        <div class="voters"><span class="voter">Model 1<small>Option A</small></span><span class="voter">Model 2<small>Option B</small></span><span class="voter">Model 3<small>Option C</small></span></div>
+        <div class="arrow">→</div>
+        <div class="outcome review">⚠ Still no agreement: unticked, flagged for you</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Extension -->
+  <section class="container block">
+    <div class="card ext">
+      <div>
+        <h2 style="margin-bottom:6px">Need a form that requires sign-in?</h2>
+        <p class="hint" style="margin-bottom:0">The website can only read forms that open without a login. For the others, use the Chrome extension on a computer. It works inside your own signed-in browser. Chrome extensions are not available on phones.</p>
+        <ol>
+          <li><a href="/extension.zip" download>Download the extension</a> and unzip it.</li>
+          <li>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the unzipped folder.</li>
+          <li>Open your Google Form, click the AutoForm icon and press <b>Analyze</b>.</li>
+        </ol>
+      </div>
+      <div><a class="btn btn-primary" href="/extension.zip" download><svg class="ic"><use href="#i-download"/></svg> Download the extension</a></div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="container block" id="faq">
+    <p class="eyebrow">FAQ</p>
+    <h2 class="title">Questions people ask</h2>
+    <div class="faq">
+      <details><summary>Does AutoForm submit the form for me?</summary><p>No. It builds a pre-filled link. You open it, check the answers and press Submit yourself.</p></details>
+      <details><summary>Which forms work?</summary><p>On the website, forms that open without signing in. For forms that need a Google login, use the Chrome extension. Grid-style questions are not supported yet and are listed so you can fill them by hand.</p></details>
+      <details><summary>Is my data stored?</summary><p>AutoForm does not save your forms or answers on its server. The form's questions are sent to AI providers (Groq and Google) to get suggestions. Your saved details live only in your own browser.</p></details>
+      <details><summary>Why are some AI answers unticked?</summary><p>The models disagreed, only one answered, or they were unsure. Those answers are shown with the reason, and you tick the ones you want filled.</p></details>
+      <details><summary>Why did I get "Too many requests"?</summary><p>There is no login, so each visitor can analyze a limited number of forms per hour, and the service has a daily cap. Wait a while and try again.</p></details>
+      <details><summary>What is AutoForm for?</summary><p>Educational use, accessibility, and authorized testing of forms you own or have permission to fill. Please don't use it to give false information or to get around a form's rules.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container foot">
+    <div>
+      <p><b>AutoForm</b>: built for educational, accessibility, or authorized testing purposes only.</p>
+      <p>Form questions are sent to AI providers (Groq, Google) to get suggestions. AutoForm does not save your forms or answers on its server.</p>
+    </div>
+    <div><a href="https://github.com/Pratham-K-890/AutoForm" rel="noopener">Open source on GitHub</a></div>
+  </div>
 </footer>
 
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
 <script>
-// ── Demo animation ────────────────────────────────────────────────────────
-const screens = ['ds1','ds2','ds3','ds4'];
-let cur = 0;
-const durations = [3000, 2500, 3500, 2500];
-
-function showScreen(idx) {
-  screens.forEach((id, i) => {
-    const el = document.getElementById(id);
-    if (i === idx) el.classList.remove('hidden');
-    else el.classList.add('hidden');
+  // Theme toggle (the saved choice is applied in <head> before the page paints)
+  document.getElementById('themeToggle').addEventListener('click', function () {
+    var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('af_theme', next); } catch (e) {}
   });
-}
-
-function nextScreen() {
-  cur = (cur + 1) % screens.length;
-  showScreen(cur);
-  setTimeout(nextScreen, durations[cur]);
-}
-
-setTimeout(nextScreen, durations[0]);
-
-// ── Auth section toggle ───────────────────────────────────────────────────
-function showAuth() {
-  const sec = document.getElementById('authSection');
-  sec.style.display = 'grid';
-  sec.scrollIntoView({ behavior: 'smooth' });
-}
-document.getElementById('navSignInBtn').addEventListener('click', showAuth);
-document.getElementById('navGetStartedBtn').addEventListener('click', showAuth);
-document.getElementById('heroSignInBtn').addEventListener('click', showAuth);
-
-// ── Auth tabs ─────────────────────────────────────────────────────────────
-document.querySelectorAll('.tab-btn-l').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab-btn-l').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const tab = btn.dataset.tab;
-    document.getElementById('loginForm').style.display  = tab === 'login'  ? 'block' : 'none';
-    document.getElementById('signupForm').style.display = tab === 'signup' ? 'block' : 'none';
-    document.getElementById('authError').style.display  = 'none';
-  });
-});
-
-// ── Auth forms ────────────────────────────────────────────────────────────
-async function doAuth(endpoint, email, pass) {
-  const errEl = document.getElementById('authError');
-  errEl.style.display = 'none';
-  const res = await fetch(`/api/auth/${endpoint}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: pass }),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    const detail = data.detail;
-    let msg = 'An error occurred';
-    if (typeof detail === 'string') {
-      msg = detail;
-    } else if (Array.isArray(detail) && detail.length) {
-      msg = detail.map(e => (e.msg || '').replace(/^Value error,\s*/i, '')).join('; ');
-    }
-    errEl.textContent = msg;
-    errEl.style.display = 'block';
-    return;
-  }
-  localStorage.setItem('autoform_token', data.access_token);
-  location.href = '/dashboard.html';
-}
-
-document.getElementById('loginForm').addEventListener('submit', e => {
-  e.preventDefault();
-  doAuth('login', e.target.email.value, e.target.password.value);
-});
-document.getElementById('signupForm').addEventListener('submit', e => {
-  e.preventDefault();
-  doAuth('signup', e.target.email.value, e.target.password.value);
-});
-
-// Redirect if already logged in
-if (localStorage.getItem('autoform_token')) location.href = '/dashboard.html';
 </script>
+<script src="/static/js/profile.js"></script>
+<script src="/static/js/webfill.js"></script>
 </body>
 </html>
