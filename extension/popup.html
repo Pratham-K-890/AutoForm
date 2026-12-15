@@ -10,24 +10,6 @@
     <!-- Header -->
     <div class="header">
       <span class="logo">AutoForm AI</span>
-      <span id="user-email" class="user-email" style="display:none"></span>
-      <button id="btn-logout" class="btn-icon" title="Logout" style="display:none">
-        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
-             viewBox="0 0 24 24">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-          <polyline points="16 17 21 12 16 7"/>
-          <line x1="21" y1="12" x2="9" y2="12"/>
-        </svg>
-      </button>
-    </div>
-
-    <!-- Auth screen -->
-    <div id="screen-auth" class="screen">
-      <h2>Sign In</h2>
-      <input type="email" id="inp-email" placeholder="Email address" autocomplete="email" />
-      <input type="password" id="inp-password" placeholder="Password" autocomplete="current-password" />
-      <button id="btn-login" class="btn-primary">Login</button>
-      <div id="auth-error" class="error"></div>
     </div>
 
     <!-- Not a Google Form -->
@@ -43,6 +25,7 @@
       <p class="hint"><span class="dot"></span> Google Form detected</p>
       <button id="btn-analyze" class="btn-primary">Analyze &amp; Fill with AI</button>
       <button id="btn-debug" class="btn-secondary" style="margin-top:8px">Debug: Inspect DOM</button>
+      <p class="use-note">Built for educational, accessibility, or authorized testing purposes only. Use it on forms you own or have permission to fill, and review every answer before you submit.</p>
     </div>
 
     <!-- Debug report -->
@@ -63,9 +46,13 @@
     <!-- Results -->
     <div id="screen-results" class="screen" style="display:none">
 
+      <div id="warnings" class="warning-box" style="display:none"></div>
+
       <div id="personal-section" class="section" style="display:none">
         <h3>Your Information Needed</h3>
         <div id="personal-fields"></div>
+        <label class="remember-row"><input type="checkbox" id="remember" checked> Remember my name, email, USN and similar details on this device</label>
+        <button type="button" id="btn-clear-saved" class="link-btn">Clear saved details</button>
       </div>
 
       <div id="ai-section" class="section">

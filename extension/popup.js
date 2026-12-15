@@ -1,18 +1,23 @@
 // popup.js
 
-const API = 'https://autoform-7lmx.onrender.com';
+// Local testing without editing this file: open the popup's DevTools console and run
+//   localStorage.setItem('autoform_api', 'http://localhost:8001')
+// (run localStorage.removeItem('autoform_api') to go back to the deployed server)
+let storedApi = null;
+try { storedApi = localStorage.getItem('autoform_api'); } catch (_) { /* storage unavailable */ }
+const API = storedApi || 'https://autoform-7lmx.onrender.com';
+
+const escHtml = v => String(v ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ── State ──────────────────────────────────────────────────────────────────────
 
-let token = null;
-let userEmail = null;
 let scrapedData = null;   // { questions, form_title, form_type }
 let analyzeResult = null; // { personal_questions, ai_answers }
 
 // ── DOM refs ───────────────────────────────────────────────────────────────────
 
 const screens = {
-  auth:     document.getElementById('screen-auth'),
   notForm:  document.getElementById('screen-not-form'),
   ready:    document.getElementById('screen-ready'),
   loading:  document.getElementById('screen-loading'),
@@ -21,13 +26,8 @@ const screens = {
   debug:    document.getElementById('screen-debug'),
 };
 
-const $email      = document.getElementById('inp-email');
-const $password   = document.getElementById('inp-password');
-const $authError  = document.getElementById('auth-error');
 const $fillError  = document.getElementById('fill-error');
 const $loadingTxt = document.getElementById('loading-text');
-const $userEmail  = document.getElementById('user-email');
-const $btnLogout  = document.getElementById('btn-logout');
 
 // ── Screen helper ──────────────────────────────────────────────────────────────
 
@@ -37,49 +37,20 @@ function show(name) {
   });
 }
 
-function setHeaderUser(email) {
-  $userEmail.textContent = email;
-  $userEmail.style.display = email ? '' : 'none';
-  $btnLogout.style.display = email ? '' : 'none';
-}
-
-// ── Storage helpers ────────────────────────────────────────────────────────────
-
-async function loadToken() {
-  return new Promise(resolve => {
-    chrome.storage.local.get(['token', 'email'], data => {
-      token = data.token || null;
-      userEmail = data.email || null;
-      resolve(token);
-    });
-  });
-}
-
-async function saveToken(t, email) {
-  token = t;
-  userEmail = email;
-  return new Promise(resolve => chrome.storage.local.set({ token: t, email }, resolve));
-}
-
-async function clearToken() {
-  token = null;
-  userEmail = null;
-  return new Promise(resolve => chrome.storage.local.remove(['token', 'email'], resolve));
-}
-
-// ── API helpers ────────────────────────────────────────────────────────────────
+// ── API helper ─────────────────────────────────────────────────────────────────
 
 async function apiPost(path, body) {
   const res = await fetch(`${API}${path}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+  if (res.status === 429) {
+    throw new Error('Too many requests right now. Please wait a while and try again.');
+  }
+  let data = {};
+  try { data = await res.json(); } catch (_) { /* not JSON */ }
+  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${res.status}`);
   return data;
 }
 
@@ -115,16 +86,6 @@ async function sendToContent(tabId, message) {
 // ── Init ───────────────────────────────────────────────────────────────────────
 
 async function init() {
-  await loadToken();
-
-  if (!token) {
-    show('auth');
-    setHeaderUser(null);
-    return;
-  }
-
-  setHeaderUser(userEmail);
-
   const tab = await getActiveTab();
   if (!isGoogleForm(tab?.url)) {
     show('notForm');
@@ -140,51 +101,6 @@ async function init() {
     show('ready');
   }
 }
-
-// ── Login ──────────────────────────────────────────────────────────────────────
-
-document.getElementById('btn-login').addEventListener('click', async () => {
-  $authError.textContent = '';
-  const email = $email.value.trim();
-  const password = $password.value;
-
-  if (!email || !password) {
-    $authError.textContent = 'Please enter email and password.';
-    return;
-  }
-
-  const btn = document.getElementById('btn-login');
-  btn.disabled = true;
-  btn.textContent = 'Signing in…';
-
-  try {
-    const data = await apiPost('/api/auth/login', { email, password });
-    await saveToken(data.access_token, email);
-    setHeaderUser(email);
-    $password.value = '';
-    init();
-  } catch (e) {
-    $authError.textContent = e.message;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Login';
-  }
-});
-
-// Allow Enter key on password field
-document.getElementById('inp-password').addEventListener('keydown', e => {
-  if (e.key === 'Enter') document.getElementById('btn-login').click();
-});
-
-// ── Logout ─────────────────────────────────────────────────────────────────────
-
-$btnLogout.addEventListener('click', async () => {
-  await clearToken();
-  setHeaderUser(null);
-  analyzeResult = null;
-  scrapedData = null;
-  show('auth');
-});
 
 // ── Analyze ────────────────────────────────────────────────────────────────────
 
@@ -242,8 +158,78 @@ function personalInputHtml(q) {
   return `<input type="text" id="${id}" placeholder="Your answer…" />`;
 }
 
+// ── Saved details (kept only in this browser, via chrome.storage.local) ─────────
+// Only plain identity details are remembered. Dates, rating scales, gender, birth date
+// and addresses are never saved: those are re-entered each time.
+const PROFILE_KEYS = ['name', 'first_name', 'last_name', 'email', 'phone', 'usn', 'roll', 'id', 'institution', 'department', 'year'];
+
+function profileKey(q) {
+  const t = (q.text || '').toLowerCase();
+  switch (q.personal_category) {
+    case 'name':
+      return /first name|given name/.test(t) ? 'first_name' : /last name|surname|family name/.test(t) ? 'last_name' : 'name';
+    case 'id':
+      return /\busn\b/.test(t) ? 'usn' : /roll/.test(t) ? 'roll' : 'id';
+    case 'email': case 'phone': case 'institution': case 'department': case 'year':
+      return q.personal_category;
+    default:
+      return null;
+  }
+}
+
+function loadProfile() {
+  return new Promise(resolve => {
+    try {
+      chrome.storage.local.get(['af_profile'], data => {
+        const raw = (data && data.af_profile && typeof data.af_profile === 'object') ? data.af_profile : {};
+        const clean = {};
+        PROFILE_KEYS.forEach(k => { if (typeof raw[k] === 'string' && raw[k]) clean[k] = raw[k]; });
+        resolve(clean);
+      });
+    } catch (_) { resolve({}); }
+  });
+}
+
+async function saveProfile(values) {
+  const merged = { ...(await loadProfile()), ...values };
+  return new Promise(resolve => {
+    try { chrome.storage.local.set({ af_profile: merged }, resolve); } catch (_) { resolve(); }
+  });
+}
+
+async function applyProfile(personal) {
+  const profile = await loadProfile();
+  personal.forEach(q => {
+    const key = profileKey(q);
+    const saved = key && profile[key];
+    const el = document.getElementById(`pi_${q.id}`);
+    if (!saved || !el) return;
+    if (el.tagName === 'SELECT') {
+      const match = [...el.options].find(o => o.value.toLowerCase() === saved.toLowerCase());
+      if (!match) return; // this form words its options differently: leave it blank
+      el.value = match.value;
+    } else {
+      el.value = saved;
+    }
+    const badge = el.closest('.field-group')?.querySelector('.field-badge');
+    if (badge) badge.textContent = 'saved';
+  });
+}
+
+document.getElementById('btn-clear-saved').addEventListener('click', () => {
+  try { chrome.storage.local.remove(['af_profile']); } catch (_) { /* nothing to clear */ }
+  const b = document.getElementById('btn-clear-saved');
+  b.textContent = 'Cleared ✓';
+  setTimeout(() => { b.textContent = 'Clear saved details'; }, 1500);
+});
+
 function renderResults(scraped, result) {
-  const { personal_questions = [], ai_answers = {} } = result;
+  const { personal_questions = [], ai_answers = {}, council_details = {}, warnings = [] } = result;
+
+  // Problems with the whole AI run (a model down, no answers at all, ...)
+  const $warn = document.getElementById('warnings');
+  $warn.innerHTML = warnings.map(w => `<div>⚠ ${escHtml(w)}</div>`).join('');
+  $warn.style.display = warnings.length ? '' : 'none';
 
   // Personal info fields
   const $personalSection = document.getElementById('personal-section');
@@ -264,6 +250,7 @@ function renderResults(scraped, result) {
       $personalFields.appendChild(div);
     });
     $personalSection.style.display = '';
+    applyProfile(personal_questions);
   } else {
     $personalSection.style.display = 'none';
   }
@@ -275,13 +262,35 @@ function renderResults(scraped, result) {
   const aiEntries = Object.entries(ai_answers);
   $aiCount.textContent = aiEntries.length;
 
+  // Answers the models were unsure about start UNCHECKED, so they are not filled
+  // unless the user ticks them.
+  const isEmpty = a => a === '' || a === null || a === undefined || (Array.isArray(a) && !a.length);
+  const reviewCount = aiEntries.filter(([id, a]) => isEmpty(a) || council_details[id]?.needs_review).length;
+  if (reviewCount) {
+    const hint = document.createElement('div');
+    hint.className = 'review-hint';
+    hint.textContent = `${reviewCount} answer(s) are unchecked because the models were unsure or had no answer. ` +
+                       'Tick the ones you want filled.';
+    $aiList.appendChild(hint);
+  }
+
   aiEntries.forEach(([qId, answer]) => {
     const question = scraped.questions.find(q => q.id === qId);
+    const empty = isEmpty(answer);
+    const review = empty || council_details[qId]?.needs_review;
+    const reason = empty ? 'no model gave an answer' : (council_details[qId]?.review_reason || 'low confidence');
+    const text = Array.isArray(answer) ? answer.join(', ') : answer;
     const div = document.createElement('div');
-    div.className = 'ai-item';
+    div.className = 'ai-item' + (review ? ' needs-review' : '');
     div.innerHTML = `
-      <div class="q-text">${question?.text || qId}</div>
-      <div class="a-text">${Array.isArray(answer) ? answer.join(', ') : answer}</div>
+      <label class="ai-row">
+        <input type="checkbox" class="ai-include" data-qid="${escHtml(qId)}" ${review ? '' : 'checked'} ${empty ? 'disabled' : ''} />
+        <span class="ai-body">
+          <div class="q-text">${escHtml(question?.text || qId)}</div>
+          <div class="a-text">${empty ? '(no answer)' : escHtml(text)}</div>
+          ${review ? `<div class="review-note">⚠ Review: ${escHtml(reason)}</div>` : ''}
+        </span>
+      </label>
     `;
     $aiList.appendChild(div);
   });
@@ -296,12 +305,27 @@ document.getElementById('btn-fill').addEventListener('click', async () => {
   $fillError.textContent = '';
 
   // Collect personal info answers
-  const answers = { ...analyzeResult.ai_answers };
+  // Only AI answers whose checkbox is ticked get filled.
+  const included = new Set(
+    Array.from(document.querySelectorAll('.ai-include:checked')).map(el => el.dataset.qid)
+  );
+  const answers = {};
+  Object.entries(analyzeResult.ai_answers).forEach(([id, a]) => {
+    if (included.has(id)) answers[id] = a;
+  });
 
+  const toRemember = {};
   (analyzeResult.personal_questions || []).forEach(q => {
     const input = document.getElementById(`pi_${q.id}`);
-    if (input?.value.trim()) answers[q.id] = input.value.trim();
+    if (input?.value.trim()) {
+      answers[q.id] = input.value.trim();
+      const key = profileKey(q);
+      if (key) toRemember[key] = input.value.trim();
+    }
   });
+  if (document.getElementById('remember').checked && Object.keys(toRemember).length) {
+    await saveProfile(toRemember);
+  }
 
   // Build option indices: for MCQ/checkbox/dropdown, find which index in the
   // scraped options list matches the AI answer — content script clicks by index,
