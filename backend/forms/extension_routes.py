@@ -1,5 +1,6 @@
 """Extension API — called directly by the Chrome extension.
 
+No login is needed; the endpoint is rate-limited (see web_routes.py).
 Accepts pre-scraped questions (from the browser DOM) and returns:
   - personal_questions : questions requiring user-supplied answers
   - ai_answers         : LLM council answers for the rest
@@ -7,13 +8,12 @@ Accepts pre-scraped questions (from the browser DOM) and returns:
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from ..auth.utils import get_current_user
-from ..models import User
-from ..llm.council import run_council
+from ..llm.council import build_warnings, run_council
 from .personal_info import detect_personal_questions, split_questions
+from .web_routes import ANALYZE_ALL_VISITORS, ANALYZE_PER_VISITOR, limiter
 
 router = APIRouter(prefix="/api/extension", tags=["extension"])
 
@@ -40,10 +40,9 @@ class AnalyzeRequest(BaseModel):
 # ── Endpoint ──────────────────────────────────────────────────────────────────
 
 @router.post("/analyze")
-async def analyze_form(
-    body: AnalyzeRequest,
-    current_user: User = Depends(get_current_user),
-):
+@limiter.shared_limit(ANALYZE_ALL_VISITORS, scope="analyze-all", key_func=lambda request: "all-visitors")
+@limiter.shared_limit(ANALYZE_PER_VISITOR, scope="analyze-visitor")
+async def analyze_form(request: Request, body: AnalyzeRequest):
     questions = [q.model_dump() for q in body.questions]
 
     # Detect personal questions (keyword-based, no LLM needed)
@@ -71,7 +70,10 @@ async def analyze_form(
                 "confidence": r.get("confidence", 0),
                 "models_agreed": r.get("models_agreed", 0),
                 "tiebreak": r.get("tiebreak", False),
+                "needs_review": r.get("needs_review", True),
+                "review_reason": r.get("review_reason"),
             }
             for q_id, r in council_results.items()
         },
+        "warnings": build_warnings(council_results),
     }

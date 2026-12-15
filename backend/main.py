@@ -3,60 +3,53 @@
 import io
 import os
 import zipfile
-
-# Allow OAuth over plain HTTP for local development.
-# In production (Render) the redirect URI is HTTPS so this has no effect.
-if os.environ.get("APP_URL", "http://localhost:8000").startswith("http://"):
-    os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
-
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, StreamingResponse
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from .config import settings
-from .database import init_db
-from .auth.routes import router as auth_router
-from .google_auth.routes import router as google_router
 from .forms.extension_routes import router as extension_router
+from .forms.web_routes import limiter, router as web_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if not settings.APP_URL.startswith("http://localhost"):
         settings.validate_production()
-    init_db()
     yield
 
 
 # ── App ───────────────────────────────────────────────────────────────────────
 
-limiter = Limiter(key_func=get_remote_address)
-
 app = FastAPI(
     title="AutoForm",
-    description="Automatically answer and submit Google Forms using an LLM council.",
-    version="1.0.0",
+    description="Answer Google Forms with a council of LLMs. You review and submit.",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
+# The rate limiter (see forms/web_routes.py) protects the AI endpoints: there are no accounts
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# CORS — restrict to the configured APP_URL in production; allow localhost in dev
+# CORS — the web page is served from the same origin as the API. The extension is allowed
+# through its host_permissions. In local development the extension's origin is also allowed.
 _origins = [settings.APP_URL]
+_origin_regex = None
 if settings.APP_URL.startswith("http://localhost"):
     _origins.append("http://localhost:5173")  # Vite dev server
+    _origin_regex = r"chrome-extension://.*"
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
-    allow_credentials=True,
+    allow_origin_regex=_origin_regex,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -76,8 +69,7 @@ async def security_headers(request: Request, call_next) -> Response:
 
 # ── Routers ───────────────────────────────────────────────────────────────────
 
-app.include_router(auth_router)
-app.include_router(google_router)
+app.include_router(web_router)
 app.include_router(extension_router)
 
 # ── Health ────────────────────────────────────────────────────────────────────
@@ -104,9 +96,15 @@ def serve_index():
     return FileResponse(os.path.join(FRONTEND_DIR, "index.html"))
 
 
+@app.get("/details", include_in_schema=False)
+def serve_details():
+    return FileResponse(os.path.join(FRONTEND_DIR, "details.html"))
+
+
 @app.get("/dashboard.html", include_in_schema=False)
-def serve_dashboard():
-    return FileResponse(os.path.join(FRONTEND_DIR, "dashboard.html"))
+def old_dashboard():
+    # The dashboard no longer exists; keep old bookmarks working
+    return RedirectResponse("/")
 
 
 @app.get("/extension.zip", include_in_schema=False)
